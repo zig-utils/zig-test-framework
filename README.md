@@ -509,6 +509,10 @@ try snap.matchString("Expected output");
 
 Snapshots are stored in `.snapshots/` directory. Run tests with `update: true` to create/update snapshots.
 
+When expected bytes come from a reference implementation, call
+`snap.matchExpectedString(expected, received)`. The matcher compares the
+borrowed strings directly and leaves the reference unchanged in update mode.
+
 See [docs/snapshots.md](docs/snapshots.md) for complete snapshot documentation.
 
 ### Time Mocking

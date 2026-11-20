@@ -338,24 +338,31 @@ pub const Snapshot = struct {
         try writer.writeAll("}");
     }
 
-    /// Compare snapshot with deep comparison and diff generation
+    /// Compare a snapshot derived from an external reference. Both strings
+    /// are borrowed, and update mode cannot replace the expected value.
+    pub fn matchExpectedString(self: *Self, expected: []const u8, received: []const u8) !void {
+        if (std.mem.eql(u8, expected, received)) return;
+
+        var diff = SnapshotDiff.init(self.allocator);
+        defer diff.deinit();
+        try self.generateDiff(&diff, expected, received);
+
+        std.debug.print("\nSnapshot mismatch for '{s}':\n", .{self.test_name});
+        diff.print();
+        return error.SnapshotMismatch;
+    }
+
+    /// Read and compare a file-backed snapshot.
     fn compareSnapshot(self: *Self, path: []const u8, value: []const u8) !void {
         const expected = try self.readSnapshot(path);
         defer self.allocator.free(expected);
 
-        if (!std.mem.eql(u8, value, expected)) {
-            // Generate diff
-            var diff = SnapshotDiff.init(self.allocator);
-            defer diff.deinit();
-
-            try self.generateDiff(&diff, expected, value);
-
-            std.debug.print("\nSnapshot mismatch for '{s}':\n", .{self.test_name});
-            diff.print();
-            std.debug.print("Run with --update-snapshots to update.\n", .{});
-
-            return error.SnapshotMismatch;
-        }
+        self.matchExpectedString(expected, value) catch |err| {
+            if (err == error.SnapshotMismatch) {
+                std.debug.print("Run with --update-snapshots to update.\n", .{});
+            }
+            return err;
+        };
     }
 
     /// Generate diff between expected and received
@@ -562,6 +569,12 @@ pub fn snapshot(allocator: std.mem.Allocator, test_name: []const u8, options: Sn
 }
 
 // Tests
+test "reference snapshot is compared even in update mode" {
+    var reference = Snapshot.init(std.testing.allocator, "reference snapshot", .{ .update = true });
+    try reference.matchExpectedString("Expected output.\n", "Expected output.\n");
+    try std.testing.expectError(error.SnapshotMismatch, reference.matchExpectedString("Expected output.\n", "Changed output.\n"));
+}
+
 test "Snapshot string matching" {
     const allocator = std.testing.allocator;
 
